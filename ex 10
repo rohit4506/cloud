@@ -1,0 +1,90 @@
+package com.cloud;
+
+import java.util.*;
+import org.cloudbus.cloudsim.*;
+import org.cloudbus.cloudsim.core.CloudSim;
+import org.cloudbus.cloudsim.provisioners.*;
+
+public class CloudScheduling {
+
+    public static void main(String[] args) {
+
+        Log.printLine("Starting CloudSimExampleFCFS...");
+
+        try {
+            // Initialize CloudSim
+            CloudSim.init(1, Calendar.getInstance(), false);
+
+            // Create Broker
+            DatacenterBroker broker = new DatacenterBroker("Broker");
+            int brokerId = broker.getId();
+
+            // Create VM
+            Vm vm = new Vm(0, brokerId, 1000, 1, 512, 1000,
+                    10000, "Xen", new CloudletSchedulerTimeShared());
+
+            broker.submitVmList(Arrays.asList(vm));
+
+            // Create Cloudlets
+            UtilizationModel um = new UtilizationModelFull();
+
+            Cloudlet c1 = new Cloudlet(0, 400000, 1, 300, 300, um, um, um);
+            Cloudlet c2 = new Cloudlet(1, 200000, 1, 300, 300, um, um, um);
+
+            c1.setUserId(brokerId);
+            c1.setVmId(0);
+
+            c2.setUserId(brokerId);
+            c2.setVmId(0);
+
+            broker.submitCloudletList(Arrays.asList(c1, c2));
+
+            // -------- Datacenter Creation (FIXED PART) --------
+            List<Pe> peList = new ArrayList<>();
+            peList.add(new Pe(0, new PeProvisionerSimple(1000)));
+
+            Host host = new Host(0,
+                    new RamProvisionerSimple(2048),
+                    new BwProvisionerSimple(10000),
+                    1000000,
+                    peList,
+                    new VmSchedulerTimeShared(peList));
+
+            List<Host> hostList = new ArrayList<>();
+            hostList.add(host);
+
+            DatacenterCharacteristics characteristics =
+                    new DatacenterCharacteristics(
+                            "x86", "Linux", "Xen",
+                            hostList, 10.0,
+                            3.0, 0.05,
+                            0.001, 0.0);
+
+            Datacenter datacenter = new Datacenter("Datacenter_0",
+                    characteristics,
+                    new VmAllocationPolicySimple(hostList), // ✅ FIX
+                    new LinkedList<>(), 0);
+            // -------------------------------------------------
+
+            // Start Simulation
+            CloudSim.startSimulation();
+            CloudSim.stopSimulation();
+
+            // Print Results
+            List<Cloudlet> result = broker.getCloudletReceivedList();
+
+            for (Cloudlet c : result) {
+                if (c.getCloudletStatus() == Cloudlet.SUCCESS) {
+                    Log.printLine("Cloudlet ID: " + c.getCloudletId() + "\tSUCCESS");
+                } else {
+                    Log.printLine("Cloudlet ID: " + c.getCloudletId() + "\tFAILED");
+                }
+            }
+
+            Log.printLine("CloudSimExampleFCFS finished!");
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+}
